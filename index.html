@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LUNA-U · painel do motor QUEST+</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1a1a1a; --bg:#fff; --mut:#666; --line:#d5d5d0; --acc:#1f6fd0; --ok:#1c7c3c; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --bg:#161616; --mut:#aaa; --line:#3a3a3a; --acc:#6aa8ff; --ok:#6fcf8c; --bad:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 16px; max-width: 980px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 22px 0 8px; }
+  p.note { color: var(--mut); margin: 4px 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 8px 0; }
+  label { display: inline-flex; gap: 6px; align-items: center; }
+  input[type=number] { width: 84px; padding: 5px; font: inherit; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  button.pri { border-color: var(--acc); color: var(--acc); font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  .stim { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 10px 0; min-height: 96px; }
+  .stim .big { font-size: 26px; font-weight: 600; } .stim .sub { color: var(--mut); }
+  .aviso { color: var(--acc); font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; } th, td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; } .wrap { overflow-x: auto; }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 12.5px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<h1>LUNA-U · painel do motor QUEST+</h1>
+<p class="note">Painel de teste do motor (<code>quest_plus.js</code> + <code>quest_session.js</code>). Mostra o nome do optotipo e o tamanho que o QUEST+ escolheu; <b>não desenha optotipos e não é o aplicativo de coleta</b>. Funciona sem internet, abrindo este arquivo no navegador.</p>
+
+<h2>Protocolo</h2>
+<div class="row">
+  <label>Semente <input id="seed" type="number" value="2026"></label>
+  <label>Mini-bloco <input id="block" type="number" value="8" min="1" max="20"></label>
+  <label><input id="lea" type="checkbox" checked> incluir LEA SYMBOLS® (só o nome; depende de autorização)</label>
+</div>
+<p class="note" id="proto"></p>
+
+<h2>1. Sessão manual (examinador)</h2>
+<div class="row">
+  <button class="pri" id="start">Iniciar sessão</button>
+  <button id="csv" disabled>Baixar CSV das tentativas</button>
+</div>
+<div class="stim" id="stim"><span class="sub">Clique em “Iniciar sessão”.</span></div>
+<div class="row">
+  <button id="bOk" disabled>Acerto <kbd>1</kbd></button>
+  <button id="bErr" disabled>Erro <kbd>0</kbd></button>
+  <button id="bEsc" disabled>Não viu / chute <kbd>Esc</kbd></button>
+  <button id="bUndo" disabled>Refazer anterior <kbd>Backspace</kbd></button>
+</div>
+
+<h2>2. Sessão simulada (paciente virtual paramétrico)</h2>
+<div class="row">
+  <label>Limiar verdadeiro α (logMAR) <input id="alpha" type="number" value="0.05" step="0.01"></label>
+  <label>Inclinação b <input id="slope" type="number" value="0.10" step="0.01"></label>
+  <label>Lapso <input id="lapse" type="number" value="0.02" step="0.01"></label>
+  <button class="pri" id="sim">Simular sessão inteira</button>
+</div>
+<p class="note">Todas as famílias recebem o mesmo limiar verdadeiro. O motor tem de recuperá-lo em cada família. É simulação, não é dado de participante.</p>
+
+<h2>Estimativas por família</h2>
+<div class="wrap"><table id="tab"><thead><tr><th>Família</th><th>γ</th><th>Tentativas</th><th>Acertos</th><th>Esc</th><th>α̂</th><th>IC95 de α</th><th>b̂</th><th>Th_q75</th><th>Estado</th></tr></thead><tbody></tbody></table></div>
+<p class="note" id="status"></p>
+
+<script src="quest_plus.js"></script>
+<script src="quest_session.js"></script>
+<script>
+(function () {
+  'use strict';
+  var QuestSession = QuestSessionLib.QuestSession, Rng = QuestSessionLib.Rng, psi = QuestPlusLib.psi;
+  var $ = function (id) { return document.getElementById(id); };
+  var session = null, families = null;
+
+  function buildFamilies() {
+    var prior = { type: 'gaussian', mu: 0.0, sd: 0.15, truncate: 0.5 };   // prior provisório; no estudo vem do paciente virtual (C1)
+    var f = [
+      { id: 'LANDOLT8', label: 'Anel de Landolt', gamma: 0.125, items: ['0°', '45°', '90°', '135°', '180°', '225°', '270°', '315°'], trialsPerItem: 5 },
+      { id: 'SLOAN10', label: 'Letras de Sloan', gamma: 0.10, items: 'CDHKNORSVZ'.split(''), trialsPerItem: 5 },
+      { id: 'LUNA10', label: 'Letras L.U.N.A.', gamma: 0.10, items: 'UVZAXNOEPR'.split(''), trialsPerItem: 5 },
+      { id: 'HOTV4', label: 'HOTV', gamma: 0.25, items: 'HOTV'.split(''), trialsPerItem: 10 },
+      { id: 'E4', label: 'E de Snellen', gamma: 0.25, items: ['cima', 'direita', 'baixo', 'esquerda'], trialsPerItem: 10 },
+      { id: 'LEA4', label: 'LEA SYMBOLS®', gamma: 0.25, items: ['círculo', 'quadrado', 'casa', 'maçã'], trialsPerItem: 10 },
+      { id: 'TH4', label: 'Tumbling-Hand', gamma: 0.25, items: ['gesto 1', 'gesto 2', 'gesto 3', 'gesto 4'], trialsPerItem: 10 },
+      { id: 'LUDIC4', label: 'Ludic Symbols', gamma: 0.25, items: ['estrela', 'coração', 'bola', 'peixe'], trialsPerItem: 10 }
+    ];
+    if (!$('lea').checked) f = f.filter(function (x) { return x.id !== 'LEA4'; });
+    f.forEach(function (x) { x.prior = prior; x.firstStimulus = 0.10; });
+    return f;
+  }
+  function total(f) { return f.reduce(function (s, x) { return s + x.items.length * x.trialsPerItem; }, 0); }
+  function label(id) { for (var i = 0; i < families.length; i++) if (families[i].id === id) return families[i].label; return id; }
+  function fmt(v, d) { return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d == null ? 3 : d); }
+
+  function newSession() {
+    families = buildFamilies();
+    session = new QuestSession({ seed: +$('seed').value >>> 0, blockSize: Math.max(1, +$('block').value | 0), families: families });
+    return session;
+  }
+  function showProto() {
+    var f = buildFamilies(), n = total(f);
+    $('proto').textContent = f.length + ' famílias, ' + n + ' tentativas por participante (40 a 50 por família), em 3 sessões curtas de cerca de ' + Math.ceil(n / 3) + ' tentativas.';
+  }
+
+  function renderTable() {
+    var tb = $('tab').tBodies[0]; tb.innerHTML = '';
+    if (!session) return;
+    session.trackSummaries().forEach(function (t, i) {
+      var tr = document.createElement('tr'), fam = families[i];
+      var cells = [fam.label, fam.gamma, t.n_trials + ' / ' + fam.items.length * fam.trialsPerItem, t.n_correct, t.n_esc,
+        t.n_trials ? fmt(t.alpha_hat) : '–', t.n_trials ? fmt(t.alpha_ci95_low, 2) + ' a ' + fmt(t.alpha_ci95_high, 2) : '–',
+        t.n_trials ? t.b_hat.toFixed(3) : '–', t.n_trials ? fmt(t.th_q75) : '–', t.stop_reason === 'fixed_n' ? 'completo' : 'em curso'];
+      cells.forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  }
+
+  function renderStim() {
+    var t = session ? session.next() : null, box = $('stim'), n = total(families), per = Math.ceil(n / 3);
+    var on = !!t;
+    ['bOk', 'bErr', 'bEsc'].forEach(function (b) { $(b).disabled = !on; });
+    $('bUndo').disabled = !session || session.log.length === 0;
+    $('csv').disabled = !session || session.log.length === 0;
+    if (!session) return;
+    if (!t) { box.innerHTML = '<div class="big">Sessão concluída</div><div class="sub">' + session.log.length + ' tentativas. Baixe o CSV.</div>'; $('status').textContent = ''; renderTable(); return; }
+    var sess = Math.min(3, Math.floor((t.trial_global - 1) / per) + 1), firstOfSess = (t.trial_global - 1) % per === 0 && t.trial_global > 1;
+    box.innerHTML = (t.block_start ? '<div class="aviso">Novo bloco: ' + label(t.family_id) + '</div>' : '') +
+      (firstOfSess ? '<div class="aviso">Fim da sessão ' + (sess - 1) + ': pausa para descanso antes de continuar.</div>' : '') +
+      '<div class="big" id="curItem"></div><div class="sub" id="curSub"></div>';
+    $('curItem').textContent = label(t.family_id) + ' · ' + t.item_id;
+    $('curSub').textContent = 'tamanho: ' + fmt(t.logMAR_rendered, 2) + ' logMAR · tentativa ' + t.trial_global + ' de ' + n + ' · sessão ' + sess + ' de 3';
+    $('status').textContent = 'Teclas: 1 = acerto, 0 = erro, Esc = não viu/chute, Backspace = refazer a anterior.';
+    renderTable();
+  }
+
+  function answer(correct, esc) { if (!session || !session.next()) return; session.respond(correct, { esc: esc }); renderStim(); }
+  function undo() { if (session && session.undo()) renderStim(); }
+
+  function csv() {
+    var cols = ['trial_global', 'family_id', 'item_id', 'trial_in_track', 'is_catch', 'block_start', 'logMAR_nominal', 'logMAR_rendered', 'correct', 'esc', 'quest_alpha_pre', 'quest_b_pre', 'quest_ci95_width_pre'];
+    var lines = [cols.join(',')].concat(session.log.map(function (r) { return cols.map(function (c) { var v = r[c]; return v == null ? '' : (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : String(v).replace(/,/g, ';')); }).join(','); }));
+    return lines.join('\n') + '\n';
+  }
+  function download() {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'luna_u_trials_seed' + $('seed').value + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  function simulate() {
+    newSession();
+    var rng = new Rng((+$('seed').value * 7 + 11) >>> 0), a = +$('alpha').value, b = +$('slope').value, lam = +$('lapse').value, t;
+    var g = {}; families.forEach(function (f) { g[f.id] = f.gamma; });
+    while ((t = session.next())) session.respond(rng.next() < psi(t.logMAR_rendered, a, b, g[t.family_id], lam));
+    renderStim();
+    var s = session.trackSummaries(), worst = 0, cover = 0;
+    s.forEach(function (x) { worst = Math.max(worst, Math.abs(x.alpha_hat - a)); if (a >= x.alpha_ci95_low && a <= x.alpha_ci95_high) cover++; });
+    $('status').textContent = 'Simulação: limiar verdadeiro ' + fmt(a) + '; maior erro de α̂ entre as famílias ' + worst.toFixed(3) + ' logMAR; IC95 contém o valor verdadeiro em ' + cover + ' de ' + s.length + ' famílias.';
+  }
+
+  $('start').onclick = function () { newSession(); renderStim(); };
+  $('sim').onclick = simulate;
+  $('bOk').onclick = function () { answer(true, false); };
+  $('bErr').onclick = function () { answer(false, false); };
+  $('bEsc').onclick = function () { answer(false, true); };
+  $('bUndo').onclick = undo;
+  $('csv').onclick = download;
+  $('lea').onchange = showProto;
+  document.addEventListener('keydown', function (e) {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !session) return;
+    if (e.target && e.target.tagName === 'INPUT') return;
+    if (e.key === '1') answer(true, false); else if (e.key === '0') answer(false, false);
+    else if (e.key === 'Escape') answer(false, true); else if (e.key === 'Backspace') { e.preventDefault(); undo(); }
+  });
+  showProto();
+  window.__lunaU = { csv: csv, get session() { return session; } };   // para o teste automático
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+node_modules/
+__pycache__/
+sim/
+fixture_js.json
+*.log

@@ -1,0 +1,13 @@
+{
+  "name": "luna-u-questplus",
+  "version": "1.1.0",
+  "description": "Motor QUEST+ 2D, sessão intercalada e simulador do estudo LUNA-U (equalização psicométrica de optotipos)",
+  "private": true,
+  "main": "quest_plus.js",
+  "scripts": {
+    "test": "node --test quest_plus.test.js quest_session.test.js",
+    "reference": "node make_fixture.js fixture_js.json && python3 ref_questplus.py fixture_js.json",
+    "simulate": "node simulate_study.js --out sim/deriv --reps 4 --S 40 --k 10",
+    "test:page": "node tools/test_page.js"
+  }
+}
