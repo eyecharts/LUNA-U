@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LUNA-U · painel do motor QUEST+</title>
+<meta name="claude:search" content="Painel de teste de um motor QUEST+ para medir limiar de acuidade visual por família de optotipos. O examinador registra acerto, erro, não viu ou refaz a tentativa, e vê o limiar estimado por família em uma tabela. Também roda uma sessão simulada com paciente virtual. Ferramenta de psicofísica, procedimento adaptativo bayesiano.">
 <style>
   :root { color-scheme: light dark; --fg:#1a1a1a; --bg:#fff; --mut:#666; --line:#d5d5d0; --acc:#1f6fd0; --ok:#1c7c3c; --bad:#b3261e; }
   @media (prefers-color-scheme: dark) { :root { --fg:#eee; --bg:#161616; --mut:#aaa; --line:#3a3a3a; --acc:#6aa8ff; --ok:#6fcf8c; --bad:#ff8a80; } }
@@ -41,7 +42,9 @@
 <div class="row">
   <button class="pri" id="start">Iniciar sessão</button>
   <button id="csv" disabled>Baixar CSV das tentativas</button>
+  <button id="copy" disabled>Copiar CSV</button>
 </div>
+<textarea id="csvOut" rows="4" readonly hidden style="width:100%;font:12px ui-monospace,monospace" aria-label="CSV das tentativas"></textarea>
 <div class="stim" id="stim"><span class="sub">Clique em “Iniciar sessão”.</span></div>
 <div class="row">
   <button id="bOk" disabled>Acerto <kbd>1</kbd></button>
@@ -120,7 +123,7 @@
     var on = !!t;
     ['bOk', 'bErr', 'bEsc'].forEach(function (b) { $(b).disabled = !on; });
     $('bUndo').disabled = !session || session.log.length === 0;
-    $('csv').disabled = !session || session.log.length === 0;
+    $('csv').disabled = $('copy').disabled = !session || session.log.length === 0;
     if (!session) return;
     if (!t) { box.innerHTML = '<div class="big">Sessão concluída</div><div class="sub">' + session.log.length + ' tentativas. Baixe o CSV.</div>'; $('status').textContent = ''; renderTable(); return; }
     var sess = Math.min(3, Math.floor((t.trial_global - 1) / per) + 1), firstOfSess = (t.trial_global - 1) % per === 0 && t.trial_global > 1;
@@ -146,6 +149,12 @@
     a.download = 'luna_u_trials_seed' + $('seed').value + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   }
 
+  function copy() {
+    var out = $('csvOut'), text = csv(); out.hidden = false; out.value = text;      // sempre visível: onde o download é bloqueado, copia-se daqui
+    try { navigator.clipboard.writeText(text).then(function () { $('status').textContent = 'CSV copiado (' + session.log.length + ' tentativas).'; }, function () { out.select(); }); }
+    catch (e) { out.select(); }
+  }
+
   function simulate() {
     newSession();
     var rng = new Rng((+$('seed').value * 7 + 11) >>> 0), a = +$('alpha').value, b = +$('slope').value, lam = +$('lapse').value, t;
@@ -163,7 +172,8 @@
   $('bErr').onclick = function () { answer(false, false); };
   $('bEsc').onclick = function () { answer(false, true); };
   $('bUndo').onclick = undo;
-  $('csv').onclick = download;
+  $('csv').onclick = function () { try { download(); } catch (e) { copy(); } };
+  $('copy').onclick = copy;
   $('lea').onchange = showProto;
   document.addEventListener('keydown', function (e) {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !session) return;

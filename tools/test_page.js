@@ -30,6 +30,7 @@ const { chromium } = require('playwright');
   await page.keyboard.press('1'); await page.keyboard.press('Escape');
   const csv = await page.evaluate(() => window.__lunaU.csv()); const lines = csv.trim().split('\n');
   assert.equal(lines.length, 3); assert.match(lines[0], /^trial_global,family_id,item_id/); assert.match(lines[2], /,0,1,/);   // Esc: correct 0, esc 1
+  await page.click('#copy'); assert.equal((await page.inputValue('#csvOut')).trim().split('\n').length, 3);
   // sem LEA: 7 famílias, 300 tentativas
   await page.uncheck('#lea'); assert.match(await page.textContent('#proto'), /7 famílias, 300 tentativas/);
   await page.click('#sim'); assert.equal((await page.$$('#tab tbody tr')).length, 7);
