@@ -3,186 +3,285 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LUNA-U · painel do motor QUEST+</title>
-<meta name="claude:search" content="Painel de teste de um motor QUEST+ para medir limiar de acuidade visual por família de optotipos. O examinador registra acerto, erro, não viu ou refaz a tentativa, e vê o limiar estimado por família em uma tabela. Também roda uma sessão simulada com paciente virtual. Ferramenta de psicofísica, procedimento adaptativo bayesiano.">
+<title>LUNA-U · teste QUEST+ de optotipos</title>
+<meta name="claude:search" content="Teste psicofísico de acuidade visual com QUEST+: mostra um optotipo isolado (letra, anel de Landolt, E, mão ou símbolo) em uma área branca grande, no tamanho angular calibrado, e o examinador registra a resposta por teclado ou por botões com o desenho. Estima o limiar por família de optotipos e exporta as tentativas em CSV. Também roda uma sessão simulada.">
 <style>
-  :root { color-scheme: light dark; --fg:#1a1a1a; --bg:#fff; --mut:#666; --line:#d5d5d0; --acc:#1f6fd0; --ok:#1c7c3c; --bad:#b3261e; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --bg:#161616; --mut:#aaa; --line:#3a3a3a; --acc:#6aa8ff; --ok:#6fcf8c; --bad:#ff8a80; } }
+  :root { color-scheme: light dark; --fg:#1a1a1a; --bg:#fff; --mut:#666; --line:#d5d5d0; --acc:#1f6fd0; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --bg:#161616; --mut:#aaa; --line:#3a3a3a; --acc:#6aa8ff; --warn:#ffb74d; } }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
   * { box-sizing: border-box; }
-  body { font: 15px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 16px; max-width: 980px; margin-inline: auto; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0 auto; padding: 16px; max-width: 980px; }
   h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 22px 0 8px; }
-  p.note { color: var(--mut); margin: 4px 0 12px; }
+  p.note { color: var(--mut); margin: 4px 0 12px; } p.warn { color: var(--warn); margin: 4px 0; font-weight: 600; }
   .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 8px 0; }
   label { display: inline-flex; gap: 6px; align-items: center; }
-  input[type=number] { width: 84px; padding: 5px; font: inherit; }
+  input[type=number] { width: 84px; padding: 5px; font: inherit; } input[type=range] { width: min(320px, 70vw); }
   button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-  button.pri { border-color: var(--acc); color: var(--acc); font-weight: 600; }
-  button:disabled { opacity: .4; cursor: default; }
-  .stim { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 10px 0; min-height: 96px; }
-  .stim .big { font-size: 26px; font-weight: 600; } .stim .sub { color: var(--mut); }
-  .aviso { color: var(--acc); font-weight: 600; }
+  button.pri { border-color: var(--acc); color: var(--acc); font-weight: 600; } button:disabled { opacity: .4; cursor: default; }
+  #card { border: 2px solid var(--acc); border-radius: 8px; height: 40px; max-width: 100%; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--mut); }
   table { border-collapse: collapse; width: 100%; font-size: 13.5px; } th, td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: right; white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; } .wrap { overflow-x: auto; }
-  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 12.5px ui-monospace, monospace; }
+  kbd { border: 1px solid #bbb; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; }
+  /* tela do teste: área branca grande, só o optotipo */
+  #ov { position: fixed; inset: 0; z-index: 10; background: #fff; color: #111; display: flex; flex-direction: column; }
+  #ov[hidden] { display: none; }
+  #area { flex: 1 1 auto; position: relative; min-height: 0; background: #fff; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; }
+  #msg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; font-size: 20px; color: #444; padding: 20px; }
+  #msg[hidden] { display: none; } #msg button { color: #111; border-color: #888; background: #fff; }
+  #strip { flex: 0 0 auto; background: #ececec; border-top: 1px solid #c8c8c8; padding: 6px 8px; font-size: 13px; color: #222; }
+  #strip .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 4px; }
+  #keys { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+  #keys button { background: #fff; color: #111; border-color: #aaa; padding: 3px 6px; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 52px; font-size: 12px; }
+  #keys button.ctl { justify-content: center; } #keys canvas { width: 40px; height: 40px; }
+  #strip.min #keys button:not(.ctl) { display: none; }
+  #strip .lnk { background: none; border: 0; color: #1f4fa0; padding: 2px 4px; text-decoration: underline; font-size: 12.5px; }
 </style>
 </head>
 <body>
-<h1>LUNA-U · painel do motor QUEST+</h1>
-<p class="note">Painel de teste do motor (<code>quest_plus.js</code> + <code>quest_session.js</code>). Mostra o nome do optotipo e o tamanho que o QUEST+ escolheu; <b>não desenha optotipos e não é o aplicativo de coleta</b>. Funciona sem internet, abrindo este arquivo no navegador.</p>
+<h1>LUNA-U · teste QUEST+ de optotipos</h1>
+<p class="note">O optotipo aparece sozinho, em uma área branca que ocupa a tela, no tamanho que o QUEST+ escolheu. Versão de teste do protocolo: ainda sem os LEA SYMBOLS® (aguardam autorização), sem janela separada para o examinador e sem medida de luminância.</p>
 
-<h2>Protocolo</h2>
+<h2>1. Calibração da tela</h2>
+<p class="note">Encoste um cartão de crédito na tela e ajuste até a barra azul ter a largura do cartão (85,6 mm). Depois informe a distância entre o olho e a tela.</p>
+<div id="card">largura de um cartão</div>
+<div class="row">
+  <label>Ajuste <input id="ppmR" type="range" min="2" max="12" step="0.01" value="3.78"></label>
+  <label>px/mm <input id="ppm" type="number" min="2" max="12" step="0.01" value="3.78"></label>
+  <label>Distância (m) <input id="dist" type="number" min="0.2" max="10" step="0.1" value="4"></label>
+</div>
+<p class="note" id="geom"></p>
+<p class="warn" id="geomWarn" hidden></p>
+
+<h2>2. Teste</h2>
 <div class="row">
   <label>Semente <input id="seed" type="number" value="2026"></label>
   <label>Mini-bloco <input id="block" type="number" value="8" min="1" max="20"></label>
-  <label><input id="lea" type="checkbox" checked> incluir LEA SYMBOLS® (só o nome; depende de autorização)</label>
+  <label><input id="flash" type="checkbox" checked> piscada preta de 200 ms antes de cada optotipo</label>
 </div>
 <p class="note" id="proto"></p>
-
-<h2>1. Sessão manual (examinador)</h2>
 <div class="row">
-  <button class="pri" id="start">Iniciar sessão</button>
-  <button id="csv" disabled>Baixar CSV das tentativas</button>
+  <button class="pri" id="start">Iniciar teste</button>
+  <button id="resume" disabled>Continuar</button>
+  <button id="csv" disabled>Baixar CSV</button>
   <button id="copy" disabled>Copiar CSV</button>
 </div>
 <textarea id="csvOut" rows="4" readonly hidden style="width:100%;font:12px ui-monospace,monospace" aria-label="CSV das tentativas"></textarea>
-<div class="stim" id="stim"><span class="sub">Clique em “Iniciar sessão”.</span></div>
-<div class="row">
-  <button id="bOk" disabled>Acerto <kbd>1</kbd></button>
-  <button id="bErr" disabled>Erro <kbd>0</kbd></button>
-  <button id="bEsc" disabled>Não viu / chute <kbd>Esc</kbd></button>
-  <button id="bUndo" disabled>Refazer anterior <kbd>Backspace</kbd></button>
-</div>
+<p class="note">Resposta: clique no desenho que o participante indicou, ou use o teclado. Letras = a própria letra. E e anel = setas (anel também no teclado numérico: 6 direita, 9, 8 cima, 7, 4 esquerda, 1, 2 baixo, 3). Mãos = A B C D. Símbolos = Q estrela, W coração, X bola, Y peixe. <kbd>Esc</kbd> = não viu ou chute (conta como erro). <kbd>Backspace</kbd> = refaz a anterior, com o mesmo optotipo.</p>
 
-<h2>2. Sessão simulada (paciente virtual paramétrico)</h2>
+<h2>3. Sessão simulada (paciente virtual paramétrico)</h2>
 <div class="row">
   <label>Limiar verdadeiro α (logMAR) <input id="alpha" type="number" value="0.05" step="0.01"></label>
   <label>Inclinação b <input id="slope" type="number" value="0.10" step="0.01"></label>
   <label>Lapso <input id="lapse" type="number" value="0.02" step="0.01"></label>
   <button class="pri" id="sim">Simular sessão inteira</button>
 </div>
-<p class="note">Todas as famílias recebem o mesmo limiar verdadeiro. O motor tem de recuperá-lo em cada família. É simulação, não é dado de participante.</p>
+<p class="note">Todas as famílias recebem o mesmo limiar verdadeiro e o motor tem de recuperá-lo. É simulação, não é dado de participante.</p>
 
 <h2>Estimativas por família</h2>
 <div class="wrap"><table id="tab"><thead><tr><th>Família</th><th>γ</th><th>Tentativas</th><th>Acertos</th><th>Esc</th><th>α̂</th><th>IC95 de α</th><th>b̂</th><th>Th_q75</th><th>Estado</th></tr></thead><tbody></tbody></table></div>
 <p class="note" id="status"></p>
 
+<div id="ov" hidden>
+  <div id="area"><canvas id="cv"></canvas><div id="msg" hidden></div></div>
+  <div id="strip">
+    <div class="top"><span id="info"></span><span><button class="lnk" id="toggle">ocultar botões</button><button class="lnk" id="quit">sair</button></span></div>
+    <div id="keys"></div>
+  </div>
+</div>
+
 <script src="quest_plus.js"></script>
 <script src="quest_session.js"></script>
+<script src="optotype_assets.js"></script>
+<script src="optotypes.js"></script>
 <script>
 (function () {
   'use strict';
-  var QuestSession = QuestSessionLib.QuestSession, Rng = QuestSessionLib.Rng, psi = QuestPlusLib.psi;
+  var QuestSession = QuestSessionLib.QuestSession, Rng = QuestSessionLib.Rng, psi = QuestPlusLib.psi, O = OptotypeLib;
   var $ = function (id) { return document.getElementById(id); };
-  var session = null, families = null;
+  var session = null, families = null, cur = null, locked = true, lastResp = 0, onset = 0, tick = 0, pausedAt = {}, keyFam = null;
 
+  // ---------------------------------------------------------------- protocolo
   function buildFamilies() {
-    var prior = { type: 'gaussian', mu: 0.0, sd: 0.15, truncate: 0.5 };   // prior provisório; no estudo vem do paciente virtual (C1)
+    var prior = { type: 'gaussian', mu: 0.0, sd: 0.15, truncate: 0.5 };   // provisório; no estudo vem do paciente virtual (C1)
     var f = [
       { id: 'LANDOLT8', label: 'Anel de Landolt', gamma: 0.125, items: ['0°', '45°', '90°', '135°', '180°', '225°', '270°', '315°'], trialsPerItem: 5 },
       { id: 'SLOAN10', label: 'Letras de Sloan', gamma: 0.10, items: 'CDHKNORSVZ'.split(''), trialsPerItem: 5 },
       { id: 'LUNA10', label: 'Letras L.U.N.A.', gamma: 0.10, items: 'UVZAXNOEPR'.split(''), trialsPerItem: 5 },
       { id: 'HOTV4', label: 'HOTV', gamma: 0.25, items: 'HOTV'.split(''), trialsPerItem: 10 },
-      { id: 'E4', label: 'E de Snellen', gamma: 0.25, items: ['cima', 'direita', 'baixo', 'esquerda'], trialsPerItem: 10 },
-      { id: 'LEA4', label: 'LEA SYMBOLS®', gamma: 0.25, items: ['círculo', 'quadrado', 'casa', 'maçã'], trialsPerItem: 10 },
-      { id: 'TH4', label: 'Tumbling-Hand', gamma: 0.25, items: ['gesto 1', 'gesto 2', 'gesto 3', 'gesto 4'], trialsPerItem: 10 },
+      { id: 'E4', label: 'E de Snellen', gamma: 0.25, items: ['direita', 'cima', 'esquerda', 'baixo'], trialsPerItem: 10 },
+      { id: 'TH4', label: 'Tumbling-Hand', gamma: 0.25, items: ['A', 'B', 'C', 'D'], trialsPerItem: 10 },
       { id: 'LUDIC4', label: 'Ludic Symbols', gamma: 0.25, items: ['estrela', 'coração', 'bola', 'peixe'], trialsPerItem: 10 }
     ];
-    if (!$('lea').checked) f = f.filter(function (x) { return x.id !== 'LEA4'; });
     f.forEach(function (x) { x.prior = prior; x.firstStimulus = 0.10; });
     return f;
   }
   function total(f) { return f.reduce(function (s, x) { return s + x.items.length * x.trialsPerItem; }, 0); }
-  function label(id) { for (var i = 0; i < families.length; i++) if (families[i].id === id) return families[i].label; return id; }
+  function fam(id) { for (var i = 0; i < families.length; i++) if (families[i].id === id) return families[i]; return null; }
   function fmt(v, d) { return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d == null ? 3 : d); }
-
   function newSession() {
-    families = buildFamilies();
+    families = buildFamilies(); pausedAt = {}; keyFam = null;
     session = new QuestSession({ seed: +$('seed').value >>> 0, blockSize: Math.max(1, +$('block').value | 0), families: families });
     return session;
   }
-  function showProto() {
-    var f = buildFamilies(), n = total(f);
-    $('proto').textContent = f.length + ' famílias, ' + n + ' tentativas por participante (40 a 50 por família), em 3 sessões curtas de cerca de ' + Math.ceil(n / 3) + ' tentativas.';
-  }
 
+  // ---------------------------------------------------------------- calibração
+  function ppm() { return Math.min(12, Math.max(2, +$('ppm').value || 3.78)); }
+  function dist() { return Math.min(10, Math.max(0.2, +$('dist').value || 4)); }
+  function showGeom() {
+    var p = ppm(), d = dist(), dpr = window.devicePixelRatio || 1, h0 = O.heightPx(0, d, p), hmin = O.heightPx(-0.5, d, p);
+    $('card').style.width = (85.6 * p) + 'px';
+    $('geom').textContent = 'A ' + d.toFixed(1).replace('.', ',') + ' m: optotipo de 0,0 logMAR = ' + (h0 / p).toFixed(1).replace('.', ',') + ' mm = ' + (h0 * dpr).toFixed(1).replace('.', ',') +
+      ' pixels da tela; traço = ' + (h0 * dpr / 5).toFixed(1).replace('.', ',') + ' pixel(s). No menor tamanho do teste (−0,5 logMAR), traço = ' + (hmin * dpr / 5).toFixed(1).replace('.', ',') + ' pixel(s).';
+    var bad = h0 * dpr / 5 < 1.5, w = $('geomWarn'); w.hidden = !bad;
+    if (bad) w.textContent = 'Traço menor que 1,5 pixel em 0,0 logMAR: o optotipo fica pixelizado e o limiar sai errado. Aumente a distância ou use uma tela com pixels menores.';
+    try { localStorage.setItem('lunaU.cal', JSON.stringify({ ppm: p, dist: d })); } catch (e) {}
+    var f = buildFamilies(), n = total(f);
+    $('proto').textContent = f.length + ' famílias, ' + n + ' tentativas (40 a 50 por família), em 3 sessões curtas de ' + Math.ceil(n / 3) + ' tentativas, com pausa entre elas.';
+  }
+  try { var cal = JSON.parse(localStorage.getItem('lunaU.cal') || 'null'); if (cal) { $('ppm').value = $('ppmR').value = cal.ppm; $('dist').value = cal.dist; } } catch (e) {}
+  $('ppmR').oninput = function () { $('ppm').value = $('ppmR').value; showGeom(); };
+  $('ppm').oninput = function () { $('ppmR').value = $('ppm').value; showGeom(); };
+  $('dist').oninput = showGeom;
+
+  // ---------------------------------------------------------------- tabela
   function renderTable() {
     var tb = $('tab').tBodies[0]; tb.innerHTML = '';
     if (!session) return;
     session.trackSummaries().forEach(function (t, i) {
-      var tr = document.createElement('tr'), fam = families[i];
-      var cells = [fam.label, fam.gamma, t.n_trials + ' / ' + fam.items.length * fam.trialsPerItem, t.n_correct, t.n_esc,
+      var tr = document.createElement('tr'), f = families[i];
+      [f.label, f.gamma, t.n_trials + ' / ' + f.items.length * f.trialsPerItem, t.n_correct, t.n_esc,
         t.n_trials ? fmt(t.alpha_hat) : '–', t.n_trials ? fmt(t.alpha_ci95_low, 2) + ' a ' + fmt(t.alpha_ci95_high, 2) : '–',
-        t.n_trials ? t.b_hat.toFixed(3) : '–', t.n_trials ? fmt(t.th_q75) : '–', t.stop_reason === 'fixed_n' ? 'completo' : 'em curso'];
-      cells.forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+        t.n_trials ? t.b_hat.toFixed(3) : '–', t.n_trials ? fmt(t.th_q75) : '–', t.stop_reason === 'fixed_n' ? 'completo' : 'em curso']
+        .forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
       tb.appendChild(tr);
     });
+    var has = !!session && session.log.length > 0;
+    $('csv').disabled = $('copy').disabled = !has; $('resume').disabled = !session || session.finished() || !has;
   }
 
-  function renderStim() {
-    var t = session ? session.next() : null, box = $('stim'), n = total(families), per = Math.ceil(n / 3);
-    var on = !!t;
-    ['bOk', 'bErr', 'bEsc'].forEach(function (b) { $(b).disabled = !on; });
-    $('bUndo').disabled = !session || session.log.length === 0;
-    $('csv').disabled = $('copy').disabled = !session || session.log.length === 0;
-    if (!session) return;
-    if (!t) { box.innerHTML = '<div class="big">Sessão concluída</div><div class="sub">' + session.log.length + ' tentativas. Baixe o CSV.</div>'; $('status').textContent = ''; renderTable(); return; }
-    var sess = Math.min(3, Math.floor((t.trial_global - 1) / per) + 1), firstOfSess = (t.trial_global - 1) % per === 0 && t.trial_global > 1;
-    box.innerHTML = (t.block_start ? '<div class="aviso">Novo bloco: ' + label(t.family_id) + '</div>' : '') +
-      (firstOfSess ? '<div class="aviso">Fim da sessão ' + (sess - 1) + ': pausa para descanso antes de continuar.</div>' : '') +
-      '<div class="big" id="curItem"></div><div class="sub" id="curSub"></div>';
-    $('curItem').textContent = label(t.family_id) + ' · ' + t.item_id;
-    $('curSub').textContent = 'tamanho: ' + fmt(t.logMAR_rendered, 2) + ' logMAR · tentativa ' + t.trial_global + ' de ' + n + ' · sessão ' + sess + ' de 3';
-    $('status').textContent = 'Teclas: 1 = acerto, 0 = erro, Esc = não viu/chute, Backspace = refazer a anterior.';
+  // ---------------------------------------------------------------- tela do teste
+  function areaSize() { var r = $('area').getBoundingClientRect(); return { w: r.width, h: r.height }; }
+  function clearCanvas(color) {
+    var cv = $('cv'), s = areaSize(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.max(1, Math.round(s.w * dpr)); cv.height = Math.max(1, Math.round(s.h * dpr));
+    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = color || '#fff'; ctx.fillRect(0, 0, s.w, s.h);
+    return ctx;
+  }
+  function message(html, btn, cb) {
+    var m = $('msg'); m.hidden = false; m.innerHTML = '';
+    var d = document.createElement('div'); d.textContent = html; m.appendChild(d);
+    if (btn) { var b = document.createElement('button'); b.textContent = btn; b.id = 'msgBtn'; b.onclick = function () { m.hidden = true; cb(); }; m.appendChild(b); }
+  }
+  function buildKeys(f) {
+    if (keyFam === f.id) return; keyFam = f.id;
+    var box = $('keys'), map = O.keys(f.id, f.items), hint = {}, k; box.innerHTML = '';
+    for (k in map) if (!hint[map[k]]) hint[map[k]] = k.replace('arrow', '').replace('right', '→').replace('up', '↑').replace('left', '←').replace('down', '↓').toUpperCase();
+    f.items.forEach(function (it) {
+      var b = document.createElement('button'), c = document.createElement('canvas'), dpr = window.devicePixelRatio || 1;
+      c.width = c.height = Math.round(40 * dpr); var ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      O.draw(ctx, f.id, it, 20, 20, f.id === 'LUNA10' ? 25 : 30);
+      b.appendChild(c); var s = document.createElement('span'); s.textContent = hint[it] || ''; b.appendChild(s);
+      b.dataset.item = it; b.setAttribute('aria-label', f.label + ' ' + it); b.onclick = function () { answer(it); };
+      box.appendChild(b);
+    });
+    [['Não viu', 'Esc', function () { answerEsc(); }], ['Refazer', '⌫', function () { undo(); }]].forEach(function (d) {
+      var b = document.createElement('button'); b.className = 'ctl'; b.id = d[0] === 'Refazer' ? 'kUndo' : 'kEsc';
+      b.innerHTML = '<b></b><span></span>'; b.firstChild.textContent = d[0]; b.lastChild.textContent = d[1]; b.onclick = d[2]; box.appendChild(b);
+    });
+  }
+  function position(t, hInk, s) {
+    var r = new Rng(((+$('seed').value >>> 0) * 13 + t.trial_global * 101 + 7) >>> 0);
+    var mx = Math.max(0, Math.min(60, (s.w - hInk) / 2 - 6)), my = Math.max(0, Math.min(60, (s.h - hInk) / 2 - 6));
+    return { dx: Math.round((r.next() * 2 - 1) * mx), dy: Math.round((r.next() * 2 - 1) * my) };
+  }
+  function show(t) {
+    var f = fam(t.family_id), s = areaSize(), dpr = window.devicePixelRatio || 1, h = O.heightPx(t.logMAR_rendered, dist(), ppm());
+    var pos = position(t, h * 1.25, s), ctx = clearCanvas('#fff');
+    O.draw(ctx, t.family_id, t.item_id, s.w / 2 + pos.dx, s.h / 2 + pos.dy, h);
+    cur = { t: t, h: h, pos: pos, dpr: dpr, fits: h * 1.2 <= Math.min(s.w, s.h) };
+    var n = total(families);
+    $('info').textContent = f.label + ' · ' + t.trial_global + ' / ' + n + (cur.fits ? '' : ' · optotipo maior que a tela');
+    onset = performance.now(); locked = false;
+  }
+  function present(skipNotices) {
+    locked = true; var my = ++tick, t = session.next();
     renderTable();
+    if (!t) { clearCanvas('#fff'); message('Teste concluído: ' + session.log.length + ' tentativas.', 'Fechar', closeOv); $('status').textContent = 'Teste concluído. Baixe ou copie o CSV.'; return; }
+    var f = fam(t.family_id), n = total(families), per = Math.ceil(n / 3);
+    buildKeys(f);
+    var go = function () {
+      if (my !== tick) return;
+      $('msg').hidden = true;
+      if ($('flash').checked) { clearCanvas('#000'); setTimeout(function () { if (my === tick) show(t); }, 200); } else show(t);
+    };
+    var notice = function () {
+      if (my !== tick) return;
+      if (t.block_start && !skipNotices) { clearCanvas('#fff'); message('Agora: ' + f.label); setTimeout(go, 900); } else go();
+    };
+    if (!skipNotices && t.trial_global > 1 && (t.trial_global - 1) % per === 0 && !pausedAt[t.trial_global]) {
+      pausedAt[t.trial_global] = 1; clearCanvas('#fff');
+      message('Fim da sessão ' + ((t.trial_global - 1) / per) + ' de 3. Pausa para descanso.', 'Continuar', notice);
+    } else notice();
   }
+  function stamp(row, answerItem) {
+    row.answer_item = answerItem; row.rendered_px_height = Math.round(cur.h * cur.dpr * 100) / 100; row.stroke_device_px = Math.round(cur.h * cur.dpr / 5 * 100) / 100;
+    row.pos_x_px = cur.pos.dx; row.pos_y_px = cur.pos.dy; row.rt_ms = Math.round(performance.now() - onset);
+    row.distance_m = dist(); row.px_per_mm = ppm(); row.device_pixel_ratio = cur.dpr; row.seed = +$('seed').value;
+  }
+  function ok() { var now = performance.now(); if (locked || !cur || now - lastResp < 150) return false; lastResp = now; return true; }
+  function answer(item) { if (!ok()) return; stamp(session.respond(item === cur.t.item_id, { esc: false }), item); present(false); }
+  function answerEsc() { if (!ok()) return; stamp(session.respond(false, { esc: true }), 'ESC'); present(false); }
+  function undo() { if (!session || !session.log.length) return; if (performance.now() - lastResp < 150) return; lastResp = performance.now(); session.undo(); present(true); }
+  function openOv() { $('ov').hidden = false; document.body.style.overflow = 'hidden'; present(false); }
+  function closeOv() { tick++; locked = true; $('ov').hidden = true; $('msg').hidden = true; document.body.style.overflow = ''; renderTable(); }
 
-  function answer(correct, esc) { if (!session || !session.next()) return; session.respond(correct, { esc: esc }); renderStim(); }
-  function undo() { if (session && session.undo()) renderStim(); }
+  document.addEventListener('keydown', function (e) {
+    if ($('ov').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    var k = e.key.toLowerCase();
+    if (k === 'backspace') { e.preventDefault(); undo(); return; }
+    if (k === 'enter' && !$('msg').hidden && $('msgBtn')) { $('msgBtn').click(); return; }
+    if (locked || !cur) return;
+    if (k === 'escape') { e.preventDefault(); answerEsc(); return; }
+    var f = fam(cur.t.family_id), map = O.keys(f.id, f.items);
+    if (map[k] != null) { e.preventDefault(); answer(map[k]); }
+  });
+  window.addEventListener('resize', function () { if (!$('ov').hidden && !locked && cur) show(cur.t); });
 
+  // ---------------------------------------------------------------- CSV
+  var COLS = ['trial_global', 'family_id', 'item_id', 'answer_item', 'correct', 'esc', 'trial_in_track', 'block_start', 'logMAR_nominal', 'logMAR_rendered',
+    'rendered_px_height', 'stroke_device_px', 'pos_x_px', 'pos_y_px', 'rt_ms', 'quest_alpha_pre', 'quest_b_pre', 'quest_ci95_width_pre', 'distance_m', 'px_per_mm', 'device_pixel_ratio', 'seed'];
   function csv() {
-    var cols = ['trial_global', 'family_id', 'item_id', 'trial_in_track', 'is_catch', 'block_start', 'logMAR_nominal', 'logMAR_rendered', 'correct', 'esc', 'quest_alpha_pre', 'quest_b_pre', 'quest_ci95_width_pre'];
-    var lines = [cols.join(',')].concat(session.log.map(function (r) { return cols.map(function (c) { var v = r[c]; return v == null ? '' : (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : String(v).replace(/,/g, ';')); }).join(','); }));
-    return lines.join('\n') + '\n';
+    return [COLS.join(',')].concat(session.log.map(function (r) { return COLS.map(function (c) { var v = r[c]; return v == null ? '' : (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : String(v).replace(/,/g, ';')); }).join(','); })).join('\n') + '\n';
   }
-  function download() {
-    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'luna_u_trials_seed' + $('seed').value + '.csv'; document.body.appendChild(a); a.click(); a.remove();
-  }
-
+  function download() { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' })); a.download = 'luna_u_trials_seed' + $('seed').value + '.csv'; document.body.appendChild(a); a.click(); a.remove(); }
   function copy() {
-    var out = $('csvOut'), text = csv(); out.hidden = false; out.value = text;      // sempre visível: onde o download é bloqueado, copia-se daqui
-    try { navigator.clipboard.writeText(text).then(function () { $('status').textContent = 'CSV copiado (' + session.log.length + ' tentativas).'; }, function () { out.select(); }); }
-    catch (e) { out.select(); }
+    var out = $('csvOut'), text = csv(); out.hidden = false; out.value = text;
+    try { navigator.clipboard.writeText(text).then(function () { $('status').textContent = 'CSV copiado (' + session.log.length + ' tentativas).'; }, function () { out.select(); }); } catch (e) { out.select(); }
   }
 
+  // ---------------------------------------------------------------- simulação
   function simulate() {
     newSession();
-    var rng = new Rng((+$('seed').value * 7 + 11) >>> 0), a = +$('alpha').value, b = +$('slope').value, lam = +$('lapse').value, t;
-    var g = {}; families.forEach(function (f) { g[f.id] = f.gamma; });
-    while ((t = session.next())) session.respond(rng.next() < psi(t.logMAR_rendered, a, b, g[t.family_id], lam));
-    renderStim();
+    var rng = new Rng((+$('seed').value * 7 + 11) >>> 0), a = +$('alpha').value, b = +$('slope').value, lam = +$('lapse').value, t, g = {};
+    families.forEach(function (f) { g[f.id] = f.gamma; });
+    while ((t = session.next())) { var row = session.respond(rng.next() < psi(t.logMAR_rendered, a, b, g[t.family_id], lam)); row.answer_item = 'SIMULADO'; }
+    renderTable();
     var s = session.trackSummaries(), worst = 0, cover = 0;
     s.forEach(function (x) { worst = Math.max(worst, Math.abs(x.alpha_hat - a)); if (a >= x.alpha_ci95_low && a <= x.alpha_ci95_high) cover++; });
     $('status').textContent = 'Simulação: limiar verdadeiro ' + fmt(a) + '; maior erro de α̂ entre as famílias ' + worst.toFixed(3) + ' logMAR; IC95 contém o valor verdadeiro em ' + cover + ' de ' + s.length + ' famílias.';
   }
 
-  $('start').onclick = function () { newSession(); renderStim(); };
+  $('start').onclick = function () { O.ready().then(function () { newSession(); openOv(); }); };
+  $('resume').onclick = function () { O.ready().then(openOv); };
   $('sim').onclick = simulate;
-  $('bOk').onclick = function () { answer(true, false); };
-  $('bErr').onclick = function () { answer(false, false); };
-  $('bEsc').onclick = function () { answer(false, true); };
-  $('bUndo').onclick = undo;
   $('csv').onclick = function () { try { download(); } catch (e) { copy(); } };
   $('copy').onclick = copy;
-  $('lea').onchange = showProto;
-  document.addEventListener('keydown', function (e) {
-    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !session) return;
-    if (e.target && e.target.tagName === 'INPUT') return;
-    if (e.key === '1') answer(true, false); else if (e.key === '0') answer(false, false);
-    else if (e.key === 'Escape') answer(false, true); else if (e.key === 'Backspace') { e.preventDefault(); undo(); }
-  });
-  showProto();
-  window.__lunaU = { csv: csv, get session() { return session; } };   // para o teste automático
+  $('quit').onclick = closeOv;
+  $('toggle').onclick = function () { var s = $('strip'); s.classList.toggle('min'); $('toggle').textContent = s.classList.contains('min') ? 'mostrar botões' : 'ocultar botões'; if (!locked && cur) show(cur.t); };
+  showGeom(); O.ready();
+  window.__lunaU = { csv: csv, get session() { return session; }, get cur() { return cur; }, get locked() { return locked; } };   // para o teste automático
 })();
 </script>
 </body>
